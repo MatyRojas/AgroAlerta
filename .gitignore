@@ -1,0 +1,26 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Archivos generados de Android
+/app/build/
+/build/
+*.apk
+*.aab
+
+# Claves de firma: nunca subirlas a GitHub
+*.jks
+*.keystore
+keystore.properties
