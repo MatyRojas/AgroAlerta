@@ -230,9 +230,7 @@ class MainActivity : ComponentActivity() {
                                         HistorialScreen()
                                     }
                                     else -> {
-                                        PantallaPendiente(
-                                            titulo = seccionActual
-                                        )
+                                        InicioScreen()
                                     }
                                 }
                             }
@@ -420,33 +418,6 @@ private fun PantallaDetalleAlerta(
             text = "Información simulada para demostración.",
             fontSize = 11.sp,
             color = Color.Gray
-        )
-    }
-}
-
-@Composable
-private fun PantallaPendiente(titulo: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.White)
-            .statusBarsPadding()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = titulo,
-            fontSize = 30.sp,
-            color = VerdeAgro
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = "Esta pantalla estará disponible próximamente.",
-            color = Color.DarkGray,
-            fontSize = 14.sp
         )
     }
 }
