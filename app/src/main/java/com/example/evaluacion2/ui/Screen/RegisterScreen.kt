@@ -13,7 +13,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberCoroutineScope
 import com.example.evaluacion2.Data.AppDatabase
 import com.example.evaluacion2.Model.Usuarios
@@ -31,6 +30,8 @@ fun RegisterScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmarPassword by remember { mutableStateOf("") }
+    var rolSeleccionado by remember { mutableStateOf("USUARIO") }
+    var mostrarRoles by remember { mutableStateOf(false) }
     var mensaje by remember { mutableStateOf<String?>(null) }
     var registrando by remember { mutableStateOf(false) }
 
@@ -92,6 +93,60 @@ fun RegisterScreen(
             )
             Spacer(Modifier.height(24.dp))
 
+            Text(
+                text = "Tipo de usuario",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Box(modifier = Modifier.fillMaxWidth()) {
+
+                OutlinedButton(
+                    onClick = { mostrarRoles = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        when (rolSeleccionado) {
+                            "USUARIO" -> "👤 Usuario"
+                            "TECNICO" -> "🔧 Técnico"
+                            "SUPERVISOR" -> "📋 Supervisor"
+                            else -> rolSeleccionado
+                        }
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = mostrarRoles,
+                    onDismissRequest = { mostrarRoles = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("👤 Usuario") },
+                        onClick = {
+                            rolSeleccionado = "USUARIO"
+                            mostrarRoles = false
+                        }
+                    )
+
+                    DropdownMenuItem(
+                        text = { Text("🔧 Técnico") },
+                        onClick = {
+                            rolSeleccionado = "TECNICO"
+                            mostrarRoles = false
+                        }
+                    )
+
+                    DropdownMenuItem(
+                        text = { Text("📋 Supervisor") },
+                        onClick = {
+                            rolSeleccionado = "SUPERVISOR"
+                            mostrarRoles = false
+                        }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+
             Button(
                 enabled = !registrando,
                 onClick = {
@@ -123,13 +178,16 @@ fun RegisterScreen(
                                         dao.registrarUsuario(
                                             Usuarios(
                                                 email = correo,
-                                                password = password
+                                                password = password,
+                                                rol = rolSeleccionado,
+                                                nombre = nombre.trim()
                                             )
                                         )
                                         mensaje = "¡Cuenta creada correctamente! Ya puedes iniciar sesión."
                                     }
                                 } catch (e: Exception) {
-                                    mensaje = "No se pudo crear la cuenta. Inténtalo nuevamente."
+                                    e.printStackTrace()
+                                    mensaje = "Error al crear cuenta: ${e.message}"
                                 } finally {
                                     registrando = false
                                 }

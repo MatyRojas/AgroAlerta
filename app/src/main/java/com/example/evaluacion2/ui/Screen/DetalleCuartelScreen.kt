@@ -1,87 +1,41 @@
-
 package com.example.evaluacion2.ui.Screen
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.width
+import com.example.evaluacion2.Data.AppDatabase
+import com.example.evaluacion2.Data.InicializadorDispositivos
+import com.example.evaluacion2.Model.Sensor
+import com.example.evaluacion2.Model.Actuador
 
 private val VerdeDetalle = Color(0xFF287D46)
 private val FondoDetalle = Color(0xFFF0F2DF)
 
-private data class DatosCuartel(
-    val codigo: String,
-    val temperatura: String,
-    val humedad: String,
-    val sistemaAntihieladas: String,
-    val estado: String
-)
+private fun codigoCuartel(nombre: String): String {
+    return nombre.substringBefore("·").trim()
+}
 
-private fun obtenerDatosCuartel(nombre: String): DatosCuartel {
-    return when {
-        nombre.contains("Los Olivos", ignoreCase = true) ->
-            DatosCuartel(
-                codigo = "A-01",
-                temperatura = "8,4 °C",
-                humedad = "72 %",
-                sistemaAntihieladas = "Inactivo (simulado)",
-                estado = "Condiciones del sector (simulado)"
-            )
+private fun nombreVisible(nombre: String): String {
+    return nombre.substringAfter("·", nombre).trim()
+}
 
-        nombre.contains("El Maitén", ignoreCase = true) ->
-            DatosCuartel(
-                codigo = "B-04",
-                temperatura = "2,1 °C",
-                humedad = "65 %",
-                sistemaAntihieladas = "Activo (simulado)",
-                estado = "Cerca del umbral mínimo"
-            )
-
-        nombre.contains("La Quebrada", ignoreCase = true) ->
-            DatosCuartel(
-                codigo = "C-02",
-                temperatura = "12,6 °C",
-                humedad = "58 %",
-                sistemaAntihieladas = "Inactivo (simulado)",
-                estado = "Condiciones del sector (simulado)"
-            )
-
-        else ->
-            DatosCuartel(
-                codigo = "Sin código",
-                temperatura = "Sin datos",
-                humedad = "Sin datos",
-                sistemaAntihieladas = "Sin datos",
-                estado = "Información no disponible"
-            )
+private fun textoEstadoSensor(estado: String): String {
+    return when (estado) {
+        "FUNCIONANDO" -> "Funcionando"
+        "CON_FALLA" -> "Con falla"
+        "MANTENIMIENTO" -> "En mantenimiento"
+        else -> estado
     }
 }
 
@@ -90,8 +44,40 @@ fun DetalleCuartelScreen(
     nombreCuartel: String,
     onVolver: () -> Unit
 ) {
-    val datos = obtenerDatosCuartel(nombreCuartel)
-    var mostrarMensaje by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    val dao = remember(context) {
+        AppDatabase.getDatabase(context).usuarioDao()
+    }
+
+    val codigo = codigoCuartel(nombreCuartel)
+
+    LaunchedEffect(Unit) {
+        InicializadorDispositivos.inicializar(context)
+    }
+
+    val sensoresFlow = remember(dao, codigo) {
+        dao.observarSensores(codigo)
+    }
+
+    val actuadoresFlow = remember(dao, codigo) {
+        dao.observarActuadores(codigo)
+    }
+
+    val sensores by sensoresFlow.collectAsState(initial = emptyList())
+    val actuadores by actuadoresFlow.collectAsState(initial = emptyList())
+
+    val temperatura = sensores.find {
+        it.nombre == "Temperatura"
+    }
+
+    val humedad = sensores.find {
+        it.nombre == "Humedad relativa"
+    }
+
+    val sistemaAntihieladas = actuadores.find {
+        it.nombre == "Sistema anti-heladas"
+    }
 
     Scaffold(
         containerColor = Color.White
@@ -103,42 +89,41 @@ fun DetalleCuartelScreen(
                 .background(Color.White)
                 .padding(padding)
                 .padding(horizontal = 18.dp)
+                .verticalScroll(rememberScrollState())
         ) {
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
 
             TextButton(
-                onClick = onVolver,
-                contentPadding = ButtonDefaults.TextButtonContentPadding
+                onClick = onVolver
             ) {
                 Text(
-                    text = "← Volver a cuarteles",
+                    "← Volver a cuarteles",
                     color = VerdeDetalle,
                     fontSize = 14.sp
                 )
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(Modifier.height(18.dp))
 
             Text(
-                text = "Cuartel ${datos.codigo}",
+                "Cuartel $codigo",
                 color = Color.Gray,
                 fontSize = 12.sp
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(Modifier.height(10.dp))
 
             Text(
-                text = nombreCuartel.substringAfter("·").trim(),
+                nombreVisible(nombreCuartel),
                 color = Color(0xFF24372B),
-                fontSize = 29.sp,
-                fontWeight = FontWeight.Normal
+                fontSize = 29.sp
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(Modifier.height(10.dp))
 
             Spacer(
-                modifier = Modifier
+                Modifier
                     .width(30.dp)
                     .height(3.dp)
                     .background(
@@ -147,8 +132,9 @@ fun DetalleCuartelScreen(
                     )
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(Modifier.height(24.dp))
 
+            // Temperatura
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
@@ -157,107 +143,185 @@ fun DetalleCuartelScreen(
                 )
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp)
+                    Modifier.padding(24.dp)
                 ) {
                     Text(
-                        text = "TEMPERATURA",
+                        "TEMPERATURA",
                         color = Color(0xFF53604B),
                         fontSize = 11.sp
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     Text(
-                        text = datos.temperatura,
+                        temperatura?.let {
+                            "${it.valor} ${it.unidad}"
+                        } ?: "Sin datos",
                         fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF24372B)
                     )
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(Modifier.height(8.dp))
 
                     Text(
-                        text = datos.estado,
+                        temperatura?.let {
+                            textoEstadoSensor(it.estado)
+                        } ?: "Esperando información",
                         fontSize = 13.sp,
                         color = Color(0xFF596458)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(Modifier.height(24.dp))
 
             Text(
-                text = "Condiciones del sector",
+                "Condiciones del sector",
                 fontSize = 19.sp,
                 color = Color(0xFF24372B)
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
 
             FilaCondicion(
                 titulo = "Humedad relativa del aire",
-                valor = datos.humedad
+                valor = humedad?.let {
+                    "${it.valor} ${it.unidad}"
+                } ?: "Sin datos"
             )
 
             HorizontalDivider(color = Color(0xFFDCE4DA))
 
             FilaCondicion(
                 titulo = "Sistema antihieladas",
-                valor = datos.sistemaAntihieladas
+                valor = sistemaAntihieladas?.let {
+                    if (it.activo) "Activo" else "Desactivado"
+                } ?: "Sin datos"
             )
 
             HorizontalDivider(color = Color(0xFFDCE4DA))
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(Modifier.height(24.dp))
 
+            // Sensores
             Text(
-                text = "Configuración del sector",
+                "Estado de sensores",
                 fontSize = 19.sp,
                 color = Color(0xFF24372B)
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
 
-            OutlinedButton(
-                onClick = { mostrarMensaje = true },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp)
-            ) {
-                Text(
-                    text = "Configurar sistema antihieladas",
-                    color = VerdeDetalle
-                )
+            if (sensores.isEmpty()) {
+                Text("Cargando sensores...")
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            sensores.forEach { sensor ->
+                SensorConsultaCard(sensor)
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            // Actuadores
+            Text(
+                "Estado de actuadores",
+                fontSize = 19.sp,
+                color = Color(0xFF24372B)
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            if (actuadores.isEmpty()) {
+                Text("Cargando actuadores...")
+            }
+
+            actuadores.forEach { actuador ->
+                ActuadorConsultaCard(actuador)
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun SensorConsultaCard(sensor: Sensor) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                sensor.nombre,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF24372B)
+            )
 
             Text(
-                text = "Datos ficticios para demostración",
-                fontSize = 11.sp,
-                color = Color.Gray
+                "${sensor.valor} ${sensor.unidad}",
+                color = VerdeDetalle,
+                fontSize = 18.sp
+            )
+
+            Text(
+                "Estado: ${textoEstadoSensor(sensor.estado)}",
+                color = when (sensor.estado) {
+                    "FUNCIONANDO" -> VerdeDetalle
+                    "CON_FALLA" -> Color(0xFFD32F2F)
+                    "MANTENIMIENTO" -> Color(0xFFE65100)
+                    else -> Color.Gray
+                },
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
             )
         }
     }
+}
 
-    if (mostrarMensaje) {
-        AlertDialog(
-            onDismissRequest = { mostrarMensaje = false },
-            title = {
-                Text("Configuración del sector")
-            },
-            text = {
-                Text("Para una futura actualización")
-            },
-            confirmButton = {
-                Button(
-                    onClick = { mostrarMensaje = false }
-                ) {
-                    Text("Aceptar")
-                }
-            }
-        )
+@Composable
+private fun ActuadorConsultaCard(actuador: Actuador) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                actuador.nombre,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF24372B),
+                modifier = Modifier.weight(1f)
+            )
+
+            Text(
+                if (actuador.activo) "Activo" else "Desactivado",
+                color = if (actuador.activo) {
+                    VerdeDetalle
+                } else {
+                    Color(0xFFD32F2F)
+                },
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            )
+        }
     }
 }
 
@@ -273,13 +337,13 @@ private fun FilaCondicion(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = titulo,
+            titulo,
             fontSize = 14.sp,
             color = Color.DarkGray
         )
 
         Text(
-            text = valor,
+            valor,
             fontSize = 14.sp,
             color = VerdeDetalle
         )

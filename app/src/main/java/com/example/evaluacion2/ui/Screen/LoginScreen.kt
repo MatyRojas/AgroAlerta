@@ -9,12 +9,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import com.example.evaluacion2.Model.Usuarios
 
 @Composable
 fun AgroAlertaLoginScreen(
-    onLoginExitoso: () -> Unit,
+    onLoginExitoso: (Usuarios) -> Unit,
     onNavegarARegistro: () -> Unit,
-    onValidarLogin: suspend (String, String) -> Boolean
+    onValidarLogin: suspend (String, String) -> Usuarios?
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -84,14 +85,13 @@ fun AgroAlertaLoginScreen(
                             errorMensaje = false
 
                             try {
-                                val accesoValido = onValidarLogin(
+                                val usuario = onValidarLogin(
                                     email.trim(),
                                     password
                                 )
-
-                                if (accesoValido) {
-                                    onLoginExitoso()
-                                } else {
+                                if(usuario != null){
+                                    onLoginExitoso(usuario)
+                                }else {
                                     errorMensaje = true
                                 }
                             } catch (e: Exception) {
