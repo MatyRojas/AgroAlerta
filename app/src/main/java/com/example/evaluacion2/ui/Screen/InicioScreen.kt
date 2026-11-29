@@ -2,191 +2,279 @@ package com.example.evaluacion2.ui.Screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.evaluacion2.Data.Api.ClimaApi
 import com.example.evaluacion2.Data.AppDatabase
+import com.example.evaluacion2.Data.InicializadorDispositivos
+import com.example.evaluacion2.Data.Api.ClimaApi
+import com.example.evaluacion2.Model.Actuador
 import com.example.evaluacion2.Model.RegistroClima
+import com.example.evaluacion2.Model.Sensor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 
-private val VerdeAgro = Color(0xFF287D46)
-private val FondoAgro = Color(0xFFF7F8F5)
+private val VerdeInicio = Color(0xFF287D46)
+private val FondoInicio = Color(0xFFF0F2DF)
+
+private data class CuartelInicio(
+    val codigo: String,
+    val nombre: String
+) {
+    val nombreCompleto: String
+        get() = "$codigo · $nombre"
+}
+
+private val cuartelesInicio = listOf(
+    CuartelInicio("A-01", "Los Olivos"),
+    CuartelInicio("B-04", "El Maitén"),
+    CuartelInicio("C-02", "La Quebrada")
+)
+
+private data class CoordenadasCuartel(
+    val latitud: Double,
+    val longitud: Double
+)
+
+private val coordenadasCuarteles = mapOf(
+    "A-01" to CoordenadasCuartel(-33.7300, -70.7400),
+    "B-04" to CoordenadasCuartel(-33.7100, -70.7200),
+    "C-02" to CoordenadasCuartel(-33.7500, -70.7600)
+)
+
+private fun textoEstadoInicio(estado: String): String {
+    return when (estado) {
+        "FUNCIONANDO" -> "Funcionando"
+        "CON_FALLA" -> "Con falla"
+        "MANTENIMIENTO" -> "En mantenimiento"
+        else -> estado
+    }
+}
 
 @Composable
 fun InicioScreen() {
-
     val context = LocalContext.current
-    val dao = remember {
+
+    val dao = remember(context) {
         AppDatabase.getDatabase(context).usuarioDao()
     }
 
-    var temperatura by remember { mutableStateOf<Double?>(null) }
-    var humedadAire by remember { mutableStateOf<Int?>(null) }
-    var humedadSuelo by remember { mutableStateOf<Double?>(null) }
-    var fechaConsulta by remember { mutableStateOf<Long?>(null) }
-    var cargando by remember { mutableStateOf(true) }
-    var usandoCache by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var cuartelSeleccionado by remember {
+        mutableStateOf(cuartelesInicio.first())
+    }
 
-    LaunchedEffect(Unit) {
+    var menuCuartelesAbierto by remember {
+        mutableStateOf(false)
+    }
 
-        val registroGuardado = withContext(Dispatchers.IO) {
-            dao.obtenerUltimoRegistroClima()
+    var clima by remember {
+        mutableStateOf<RegistroClima?>(null)
+    }
+
+    var cargandoClima by remember {
+        mutableStateOf(false)
+    }
+
+    var errorClima by remember {
+        mutableStateOf(false)
+    }
+
+    LaunchedEffect(context) {
+        InicializadorDispositivos.inicializar(context)
+    }
+
+    val sensoresFlow = remember(dao, cuartelSeleccionado.codigo) {
+        dao.observarSensores(cuartelSeleccionado.codigo)
+    }
+
+    val actuadoresFlow = remember(dao, cuartelSeleccionado.codigo) {
+        dao.observarActuadores(cuartelSeleccionado.codigo)
+    }
+
+    val sensores by sensoresFlow.collectAsState(initial = emptyList())
+    val actuadores by actuadoresFlow.collectAsState(initial = emptyList())
+
+    val sistemaAntihieladas = actuadores.find {
+        it.nombre == "Sistema anti-heladas"
+    }
+
+    LaunchedEffect(cuartelSeleccionado.codigo) {
+        val codigo = cuartelSeleccionado.codigo
+
+        // Mostrar primero la última lectura guardada para este cuartel.
+        clima = withContext(Dispatchers.IO) {
+            dao.obtenerRegistroClima(codigo)
         }
 
-        if (registroGuardado != null) {
-            temperatura = registroGuardado.temperatura
-            humedadAire = registroGuardado.humedadAire
-            humedadSuelo = registroGuardado.humedadSuelo
-            fechaConsulta = registroGuardado.fechaConsulta
-            usandoCache = true
-        }
+        val coordenadas = coordenadasCuarteles[codigo]
 
-        try {
-            val clima = withContext(Dispatchers.IO) {
-                ClimaApi.crear().obtenerClima()
-            }
+        if (coordenadas != null) {
+            cargandoClima = true
+            errorClima = false
 
-            val horaActual = clima.hourly.time.indices.firstOrNull {
-                it < clima.hourly.temperature_2m.size &&
-                        it < clima.hourly.relative_humidity_2m.size &&
-                        it < clima.hourly.soil_moisture_0_to_1cm.size
-            }
-
-            if (horaActual != null) {
-                val temperaturaNueva =
-                    clima.hourly.temperature_2m[horaActual]
-
-                val humedadAireNueva =
-                    clima.hourly.relative_humidity_2m[horaActual]
-
-                val humedadSueloNueva =
-                    clima.hourly.soil_moisture_0_to_1cm[horaActual]
-
-                val fechaNueva = System.currentTimeMillis()
-
-                withContext(Dispatchers.IO) {
-                    dao.guardarRegistroClima(
-                        RegistroClima(
-                            temperatura = temperaturaNueva,
-                            humedadAire = humedadAireNueva,
-                            humedadSuelo = humedadSueloNueva,
-                            fechaConsulta = fechaNueva
-                        )
+            try {
+                val respuesta = withContext(Dispatchers.IO) {
+                    ClimaApi.crear().obtenerClima(
+                        latitud = coordenadas.latitud,
+                        longitud = coordenadas.longitud
                     )
                 }
 
-                temperatura = temperaturaNueva
-                humedadAire = humedadAireNueva
-                humedadSuelo = humedadSueloNueva
-                fechaConsulta = fechaNueva
-                usandoCache = false
-                error = null
-            } else {
-                error = if (registroGuardado != null) {
-                    "No se recibieron datos nuevos. Mostrando la última lectura guardada."
-                } else {
-                    "La API no entregó datos disponibles."
+                val formatoHora = SimpleDateFormat(
+                    "yyyy-MM-dd'T'HH:mm",
+                    Locale.getDefault()
+                )
+
+                val ahora = System.currentTimeMillis()
+
+                // Seleccionar la hora del pronóstico más cercana a la hora actual.
+                val indiceActual = respuesta.hourly.time.indices.minByOrNull { indice ->
+                    val fecha = formatoHora.parse(respuesta.hourly.time[indice])
+                    kotlin.math.abs((fecha?.time ?: Long.MAX_VALUE) - ahora)
                 }
-            }
 
-        } catch (e: Exception) {
-            error = if (registroGuardado != null) {
-                "Sin conexión. Mostrando la última lectura guardada."
-            } else {
-                "No se pudieron cargar los datos y aún no hay lecturas guardadas."
+                if (indiceActual != null) {
+                    val lectura = RegistroClima(
+                        cuartelId = codigo,
+                        temperatura = respuesta.hourly.temperature_2m[indiceActual],
+                        humedadAire = respuesta.hourly.relative_humidity_2m[indiceActual],
+                        humedadSuelo =
+                            respuesta.hourly.soil_moisture_0_to_1cm[indiceActual] * 100.0,
+                        fechaConsulta = ahora
+                    )
+
+                    withContext(Dispatchers.IO) {
+                        dao.guardarRegistroClima(lectura)
+                    }
+
+                    clima = lectura
+                } else {
+                    errorClima = true
+                }
+            } catch (e: Exception) {
+                errorClima = true
+            } finally {
+                cargandoClima = false
             }
-        } finally {
-            cargando = false
         }
-    }
-
-    val fechaFormateada = fechaConsulta?.let {
-        SimpleDateFormat(
-            "dd/MM/yyyy HH:mm",
-            Locale.getDefault()
-        ).format(Date(it))
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(FondoAgro)
+            .background(Color.White)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 18.dp, vertical = 12.dp)
     ) {
-
         Text(
-            text = "01",
-            color = VerdeAgro,
-            fontSize = 13.sp
+            text = "Inicio",
+            color = Color(0xFF24372B),
+            fontSize = 29.sp
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Resumen general del predio",
-            color = VerdeAgro,
+            text = "Cuartel seleccionado",
+            color = Color.DarkGray,
             fontSize = 14.sp
         )
 
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Box {
+            OutlinedButton(
+                onClick = {
+                    menuCuartelesAbierto = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    text = cuartelSeleccionado.nombreCompleto,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Text("⌄")
+            }
+
+            DropdownMenu(
+                expanded = menuCuartelesAbierto,
+                onDismissRequest = {
+                    menuCuartelesAbierto = false
+                }
+            ) {
+                cuartelesInicio.forEach { cuartel ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(cuartel.nombreCompleto)
+                        },
+                        onClick = {
+                            cuartelSeleccionado = cuartel
+                            menuCuartelesAbierto = false
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(22.dp))
+
         Text(
-            text = "Inicio",
-            fontSize = 32.sp,
-            color = Color(0xFF202820)
+            text = cuartelSeleccionado.nombre,
+            color = Color(0xFF24372B),
+            fontSize = 29.sp
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Spacer(
+            modifier = Modifier
+                .width(30.dp)
+                .height(3.dp)
+                .background(
+                    VerdeInicio,
+                    RoundedCornerShape(4.dp)
+                )
         )
 
         Spacer(modifier = Modifier.height(24.dp))
 
+        // Tarjeta principal de temperatura obtenida desde Open-Meteo.
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(
-                containerColor = if (
-                    error != null && temperatura == null
-                ) {
-                    Color(0xFFFFF0E5)
-                } else {
-                    Color(0xFFEAF1E7)
-                }
+                containerColor = FondoInicio
             )
         ) {
             Column(
-                modifier = Modifier.padding(22.dp)
+                modifier = Modifier.padding(24.dp)
             ) {
                 Text(
-                    text = "ESTADO GENERAL",
-                    fontSize = 11.sp,
-                    color = VerdeAgro
+                    text = "TEMPERATURA",
+                    color = Color(0xFF53604B),
+                    fontSize = 11.sp
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = when {
-                        cargando && temperatura == null ->
-                            "Consultando datos..."
-                        error != null && temperatura != null ->
-                            "Última lectura disponible"
-                        error != null ->
-                            "Datos no disponibles"
-                        else ->
-                            "Datos meteorológicos recibidos"
-                    },
-                    fontSize = 23.sp,
+                    text = clima?.let {
+                        "${"%.1f".format(Locale.getDefault(), it.temperatura)} °C"
+                    } ?: if (cargandoClima) "Consultando..." else "Sin datos",
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF24372B)
                 )
@@ -195,96 +283,205 @@ fun InicioScreen() {
 
                 Text(
                     text = when {
-                        cargando && temperatura == null ->
-                            "Conectando con el servicio meteorológico."
-                        fechaFormateada != null && usandoCache ->
-                            "Lectura guardada: $fechaFormateada"
-                        fechaFormateada != null ->
-                            "Última consulta correcta: $fechaFormateada"
-                        else ->
-                            "Aún no hay lecturas meteorológicas guardadas."
+                        cargandoClima -> "Actualizando datos climáticos..."
+                        errorClima && clima != null ->
+                            "Mostrando última lectura guardada"
+
+                        errorClima -> "No se pudo obtener el clima"
+                        clima != null -> "Datos climáticos de Open-Meteo"
+                        else -> "Esperando información"
                     },
-                    fontSize = 12.sp,
-                    color = Color.Gray
+                    fontSize = 13.sp,
+                    color = Color(0xFF596458)
                 )
             }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text(
+            text = "Condiciones del sector",
+            fontSize = 19.sp,
+            color = Color(0xFF24372B)
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        FilaCondicionInicio(
+            titulo = "Humedad relativa del aire",
+            valor = clima?.let {
+                "${it.humedadAire} %"
+            } ?: if (cargandoClima) "Consultando..." else "Sin datos"
+        )
+
+        HorizontalDivider(color = Color(0xFFDCE4DA))
+
+        FilaCondicionInicio(
+            titulo = "Humedad del suelo",
+            valor = clima?.let {
+                "${"%.1f".format(Locale.getDefault(), it.humedadSuelo)} %"
+            } ?: if (cargandoClima) "Consultando..." else "Sin datos"
+        )
+
+        HorizontalDivider(color = Color(0xFFDCE4DA))
+
+        FilaCondicionInicio(
+            titulo = "Sistema antihieladas",
+            valor = sistemaAntihieladas?.let {
+                if (it.activo) "Activo" else "Desactivado"
+            } ?: "Sin datos"
+        )
+
+        HorizontalDivider(color = Color(0xFFDCE4DA))
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text(
+            text = "Estado de sensores",
+            fontSize = 19.sp,
+            color = Color(0xFF24372B)
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (sensores.isEmpty()) {
+            Text(
+                text = "Cargando sensores...",
+                color = Color.Gray
+            )
+        }
+
+        sensores.forEach { sensor ->
+            SensorConsultaInicio(sensor)
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
         Text(
-            text = "Condiciones ambientales",
+            text = "Estado de actuadores",
             fontSize = 19.sp,
-            color = Color(0xFF202820)
+            color = Color(0xFF24372B)
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color.White
+        if (actuadores.isEmpty()) {
+            Text(
+                text = "Cargando actuadores...",
+                color = Color.Gray
             )
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-
-                Text(
-                    text = "Humedad del suelo",
-                    color = Color.DarkGray
-                )
-
-                Text(
-                    text = humedadSuelo?.let {
-                        "%.3f m³/m³".format(Locale.US, it)
-                    } ?: if (cargando) "Cargando..." else "No disponible",
-                    fontSize = 23.sp,
-                    color = VerdeAgro
-                )
-
-                HorizontalDivider(color = FondoAgro)
-
-                Text(
-                    text = "Temperatura",
-                    color = Color.DarkGray
-                )
-
-                Text(
-                    text = temperatura?.let {
-                        "%.1f °C".format(Locale.US, it)
-                    } ?: if (cargando) "Cargando..." else "No disponible",
-                    fontSize = 23.sp,
-                    color = VerdeAgro
-                )
-
-                HorizontalDivider(color = FondoAgro)
-
-                Text(
-                    text = "Humedad relativa del aire",
-                    color = Color.DarkGray
-                )
-
-                Text(
-                    text = humedadAire?.let {
-                        "$it %"
-                    } ?: if (cargando) "Cargando..." else "No disponible",
-                    fontSize = 23.sp,
-                    color = VerdeAgro
-                )
-            }
         }
 
-        if (error != null) {
-            Spacer(modifier = Modifier.height(12.dp))
+        actuadores.forEach { actuador ->
+            ActuadorConsultaInicio(actuador)
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun SensorConsultaInicio(sensor: Sensor) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                text = sensor.nombre,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF24372B)
+            )
 
             Text(
-                text = error!!,
-                color = MaterialTheme.colorScheme.error,
+                text = "${sensor.valor} ${sensor.unidad}",
+                color = VerdeInicio,
+                fontSize = 18.sp
+            )
+
+            Text(
+                text = "Estado: ${textoEstadoInicio(sensor.estado)}",
+                color = when (sensor.estado) {
+                    "FUNCIONANDO" -> VerdeInicio
+                    "CON_FALLA" -> Color(0xFFD32F2F)
+                    "MANTENIMIENTO" -> Color(0xFFE65100)
+                    else -> Color.Gray
+                },
+                fontWeight = FontWeight.Bold,
                 fontSize = 13.sp
             )
         }
+    }
+}
+
+@Composable
+private fun ActuadorConsultaInicio(actuador: Actuador) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = actuador.nombre,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF24372B),
+                modifier = Modifier.weight(1f)
+            )
+
+            Text(
+                text = if (actuador.activo) "Activo" else "Desactivado",
+                color = if (actuador.activo) {
+                    VerdeInicio
+                } else {
+                    Color(0xFFD32F2F)
+                },
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilaCondicionInicio(
+    titulo: String,
+    valor: String
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = titulo,
+            fontSize = 14.sp,
+            color = Color.DarkGray
+        )
+
+        Text(
+            text = valor,
+            fontSize = 14.sp,
+            color = VerdeInicio
+        )
     }
 }

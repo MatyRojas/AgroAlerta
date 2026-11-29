@@ -9,6 +9,7 @@ import com.example.evaluacion2.Model.Usuarios
 import com.example.evaluacion2.Model.Sensor
 import com.example.evaluacion2.Model.Actuador
 import kotlinx.coroutines.flow.Flow
+import com.example.evaluacion2.Model.EventoHistorial
 
 @Dao
 interface DAO {
@@ -25,12 +26,22 @@ interface DAO {
     )
     suspend fun login(email: String, password: String): Usuarios?
 
-    // Caché meteorológica
+    @Insert
+    suspend fun insertarEventoHistorial(evento: EventoHistorial)
+
+    @Query("SELECT * FROM historial ORDER BY fecha DESC")
+    fun observarHistorial(): Flow<List<EventoHistorial>>
+
+// Caché meteorológica por cuartel
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardarRegistroClima(registro: RegistroClima)
 
-    @Query("SELECT * FROM registro_clima WHERE id = 1 LIMIT 1")
-    suspend fun obtenerUltimoRegistroClima(): RegistroClima?
+    @Query(
+        "SELECT * FROM registro_clima " +
+                "WHERE cuartelId = :cuartelId LIMIT 1"
+    )
+    suspend fun obtenerRegistroClima(cuartelId: String): RegistroClima?
 
     // Sensores
 

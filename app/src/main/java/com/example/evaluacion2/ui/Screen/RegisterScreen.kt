@@ -107,7 +107,7 @@ fun RegisterScreen(
                 ) {
                     Text(
                         when (rolSeleccionado) {
-                            "USUARIO" -> "👤 Usuario"
+                            "USUARIO" -> "👤 Gerente"
                             "TECNICO" -> "🔧 Técnico"
                             "SUPERVISOR" -> "📋 Supervisor"
                             else -> rolSeleccionado
@@ -120,7 +120,7 @@ fun RegisterScreen(
                     onDismissRequest = { mostrarRoles = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("👤 Usuario") },
+                        text = { Text("👤 Gerente") },
                         onClick = {
                             rolSeleccionado = "USUARIO"
                             mostrarRoles = false

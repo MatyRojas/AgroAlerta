@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "registro_clima")
 data class RegistroClima(
     @PrimaryKey
-    val id: Int = 1,
+    val cuartelId: String,
     val temperatura: Double,
     val humedadAire: Int,
     val humedadSuelo: Double,

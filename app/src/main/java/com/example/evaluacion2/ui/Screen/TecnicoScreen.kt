@@ -12,9 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.evaluacion2.Data.AppDatabase
-import com.example.evaluacion2.Data.InicializadorDispositivos
 import com.example.evaluacion2.Model.Sensor
-import com.example.evaluacion2.Model.Actuador
+import com.example.evaluacion2.Model.EventoHistorial
 import kotlinx.coroutines.launch
 
 private val cuartelesTecnico = listOf(
@@ -52,7 +51,6 @@ private fun textoEstado(estado: String): String {
 
 @Composable
 fun TecnicoScreen() {
-
     val context = LocalContext.current
     val dao = remember(context) {
         AppDatabase.getDatabase(context).usuarioDao()
@@ -68,26 +66,11 @@ fun TecnicoScreen() {
         mutableStateOf(false)
     }
 
-    var pestanaSeleccionada by remember {
-        mutableIntStateOf(0)
-    }
-
-    // Inicializar dispositivos en Room una sola vez por instalación.
-    LaunchedEffect(Unit) {
-        InicializadorDispositivos.inicializar(context)
-    }
-
-    // Observar los dispositivos del cuartel seleccionado.
     val sensoresFlow = remember(dao, cuartelSeleccionado) {
         dao.observarSensores(cuartelSeleccionado)
     }
 
-    val actuadoresFlow = remember(dao, cuartelSeleccionado) {
-        dao.observarActuadores(cuartelSeleccionado)
-    }
-
     val sensores by sensoresFlow.collectAsState(initial = emptyList())
-    val actuadores by actuadoresFlow.collectAsState(initial = emptyList())
 
     LazyColumn(
         modifier = Modifier
@@ -95,7 +78,6 @@ fun TecnicoScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-
         item {
             Text(
                 text = "Panel técnico",
@@ -104,12 +86,11 @@ fun TecnicoScreen() {
             )
 
             Text(
-                text = "Monitoreo y mantenimiento de dispositivos",
+                text = "Monitoreo y mantenimiento de sensores",
                 color = Color.Gray
             )
         }
 
-        // Selector de cuartel
         item {
             Text(
                 text = "Seleccionar cuartel",
@@ -146,134 +127,88 @@ fun TecnicoScreen() {
             }
         }
 
-        // Pestañas
         item {
-            TabRow(selectedTabIndex = pestanaSeleccionada) {
-                Tab(
-                    selected = pestanaSeleccionada == 0,
-                    onClick = { pestanaSeleccionada = 0 },
-                    text = { Text("Sensores") }
-                )
+            Text(
+                text = "Estado de sensores",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
 
-                Tab(
-                    selected = pestanaSeleccionada == 1,
-                    onClick = { pestanaSeleccionada = 1 },
-                    text = { Text("Actuadores") }
-                )
+            Text(
+                text = "Puedes ver las lecturas y cambiar el estado operativo.",
+                color = Color.Gray,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
+        if (sensores.isEmpty()) {
+            item {
+                CircularProgressIndicator()
             }
         }
 
-        // SECCIÓN SENSORES
-        if (pestanaSeleccionada == 0) {
+        items(sensores, key = { it.id }) { sensor ->
+            SensorTecnicoCard(
+                sensor = sensor,
+                onCambioEstado = { nuevoEstado ->
+                    scope.launch {
+                        if (sensor.estado != nuevoEstado) {
+                            val fecha = System.currentTimeMillis()
 
-            item {
-                Text(
-                    text = "Estado de sensores",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                            dao.insertarEventoHistorial(
+                                EventoHistorial(
+                                    cuartelId = cuartelSeleccionado,
+                                    dispositivo = sensor.nombre,
+                                    tipo = "Sensor",
+                                    estadoAnterior = sensor.estado,
+                                    estadoNuevo = nuevoEstado,
+                                    fecha = fecha
+                                )
+                            )
 
-                Text(
-                    text = "Los valores son de solo lectura. Puedes modificar el estado operativo.",
-                    color = Color.Gray,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            if (sensores.isEmpty()) {
-                item {
-                    CircularProgressIndicator()
-                }
-            }
-
-            items(sensores, key = { it.id }) { sensor ->
-                SensorTecnicoCard(
-                    sensor = sensor,
-                    onCambioEstado = { nuevoEstado ->
-                        scope.launch {
                             dao.actualizarEstadoSensor(
                                 id = sensor.id,
                                 estado = nuevoEstado,
-                                fecha = System.currentTimeMillis()
+                                fecha = fecha
                             )
-                        }
-                    }
-                )
-            }
-
-            if (sensores.any { it.estado != "FUNCIONANDO" }) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color(0xFFFFF3E0)
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Text(
-                                text = "Mantenimiento requerido",
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFE65100)
-                            )
-
-                            sensores
-                                .filter { it.estado != "FUNCIONANDO" }
-                                .forEach { sensor ->
-                                    Text(
-                                        "${sensor.nombre}: ${textoEstado(sensor.estado)}"
-                                    )
-                                }
                         }
                     }
                 }
-            }
+            )
         }
 
-        // SECCIÓN ACTUADORES
-        else {
-
+        if (sensores.any { it.estado != "FUNCIONANDO" }) {
             item {
-                Text(
-                    text = "Control de actuadores",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFFFF3E0)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Text(
+                            text = "Mantenimiento requerido",
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFE65100)
+                        )
 
-                Text(
-                    text = "Puedes activar o desactivar los dispositivos del cuartel.",
-                    color = Color.Gray,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            if (actuadores.isEmpty()) {
-                item {
-                    CircularProgressIndicator()
-                }
-            }
-
-            items(actuadores, key = { it.id }) { actuador ->
-                ActuadorTecnicoCard(
-                    actuador = actuador,
-                    cuartel = cuartelSeleccionado,
-                    onCambio = { nuevoEstado ->
-                        scope.launch {
-                            dao.actualizarEstadoActuador(
-                                id = actuador.id,
-                                activo = nuevoEstado,
-                                fecha = System.currentTimeMillis()
-                            )
-                        }
+                        sensores
+                            .filter { it.estado != "FUNCIONANDO" }
+                            .forEach { sensor ->
+                                Text(
+                                    "${sensor.nombre}: ${textoEstado(sensor.estado)}"
+                                )
+                            }
                     }
-                )
+                }
             }
         }
 
         item {
             Text(
-                text = "Los controles son demostrativos y no están conectados a dispositivos físicos.",
+                text = "Los cambios son demostrativos y no están conectados a dispositivos físicos.",
                 color = Color.Gray,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -300,7 +235,6 @@ private fun SensorTecnicoCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-
             Text(
                 text = sensor.nombre,
                 fontWeight = FontWeight.Bold
@@ -351,58 +285,6 @@ private fun SensorTecnicoCard(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ActuadorTecnicoCard(
-    actuador: Actuador,
-    cuartel: String,
-    onCambio: (Boolean) -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = actuador.nombre,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    text = "${cuartel} - ${nombreCuartel(cuartel)}",
-                    color = Color.Gray,
-                    style = MaterialTheme.typography.bodySmall
-                )
-
-                Text(
-                    text = if (actuador.activo) "Activo" else "Desactivado",
-                    color = if (actuador.activo) {
-                        Color(0xFF287D46)
-                    } else {
-                        Color(0xFFD32F2F)
-                    }
-                )
-            }
-
-            Switch(
-                checked = actuador.activo,
-                onCheckedChange = onCambio
-            )
         }
     }
 }

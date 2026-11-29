@@ -1,6 +1,12 @@
 package com.example.evaluacion2.ui.Components
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,7 +27,6 @@ fun BarraNavegacion(
 ) {
     val secciones = listOf(
         "Inicio",
-        "Cuarteles",
         "Alertas",
         "Historial"
     )
@@ -41,7 +46,6 @@ fun BarraNavegacion(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             secciones.forEach { seccion ->
-
                 val seleccionada = seccionActual == seccion
 
                 Surface(
@@ -65,7 +69,6 @@ fun BarraNavegacion(
                         Text(
                             text = when (seccion) {
                                 "Inicio" -> "🏠"
-                                "Cuarteles" -> "🌿"
                                 "Alertas" -> "❗"
                                 else -> "🕒"
                             },

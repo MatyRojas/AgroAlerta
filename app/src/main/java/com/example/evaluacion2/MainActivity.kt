@@ -12,30 +12,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import com.example.evaluacion2.Data.AppDatabase
+import com.example.evaluacion2.Model.Usuarios
 import com.example.evaluacion2.ui.Components.BarraNavegacion
 import com.example.evaluacion2.ui.Components.MenuUsuarios
 import com.example.evaluacion2.ui.Screen.AgroAlertaLoginScreen
 import com.example.evaluacion2.ui.Screen.AlertaAgro
 import com.example.evaluacion2.ui.Screen.AlertasScreen
-import com.example.evaluacion2.ui.Screen.CuartelesScreen
 import com.example.evaluacion2.ui.Screen.DetalleAlertaScreen
-import com.example.evaluacion2.ui.Screen.DetalleCuartelScreen
 import com.example.evaluacion2.ui.Screen.HistorialScreen
 import com.example.evaluacion2.ui.Screen.InicioScreen
 import com.example.evaluacion2.ui.Screen.RegisterScreen
 import com.example.evaluacion2.ui.Screen.SupervisorScreen
 import com.example.evaluacion2.ui.Screen.TecnicoScreen
 import com.example.evaluacion2.ui.Theme.Evaluacion2Theme
-import com.example.evaluacion2.Model.Usuarios
-
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
 private val FondoAgro = Color(0xFFF7F8F5)
+
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,10 +60,6 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf("Inicio")
                 }
 
-                var cuartelSeleccionado by remember {
-                    mutableStateOf<String?>(null)
-                }
-
                 var alertaSeleccionada by remember {
                     mutableStateOf<AlertaAgro?>(null)
                 }
@@ -74,7 +69,6 @@ class MainActivity : ComponentActivity() {
                 }
 
                 when {
-
                     mostrarRegistro -> {
                         RegisterScreen(
                             onVolverLogin = {
@@ -85,7 +79,7 @@ class MainActivity : ComponentActivity() {
 
                     !mostrarInicio -> {
                         AgroAlertaLoginScreen(
-                            onLoginExitoso = {usuario ->
+                            onLoginExitoso = { usuario ->
                                 usuarioActual = usuario
                                 mostrarInicio = true
                                 seccionActual = "Inicio"
@@ -93,8 +87,8 @@ class MainActivity : ComponentActivity() {
                             onNavegarARegistro = {
                                 mostrarRegistro = true
                             },
-                            onValidarLogin = {email, password ->
-                                withContext(Dispatchers.IO){
+                            onValidarLogin = { email, password ->
+                                withContext(Dispatchers.IO) {
                                     usuarioDao.login(
                                         email,
                                         password
@@ -107,19 +101,16 @@ class MainActivity : ComponentActivity() {
                     else -> {
                         Scaffold(
                             containerColor = FondoAgro,
-
-                            bottomBar ={
+                            bottomBar = {
                                 if (
                                     usuarioActual?.rol != "TECNICO" &&
                                     usuarioActual?.rol != "SUPERVISOR" &&
-                                    cuartelSeleccionado == null &&
                                     alertaSeleccionada == null
                                 ) {
                                     BarraNavegacion(
                                         seccionActual = seccionActual,
                                         onSeccionSeleccionada = { seccion ->
                                             seccionActual = seccion
-                                            cuartelSeleccionado = null
                                             alertaSeleccionada = null
                                         }
                                     )
@@ -132,7 +123,6 @@ class MainActivity : ComponentActivity() {
                                     .fillMaxSize()
                                     .padding(padding)
                             ) {
-
                                 when {
                                     usuarioActual?.rol == "SUPERVISOR" -> {
                                         SupervisorScreen()
@@ -155,24 +145,6 @@ class MainActivity : ComponentActivity() {
                                         InicioScreen()
                                     }
 
-                                    seccionActual == "Cuarteles" -> {
-                                        if (cuartelSeleccionado == null) {
-                                            CuartelesScreen(
-                                                onCuartelSeleccionado = { cuartel ->
-                                                    cuartelSeleccionado = cuartel
-                                                }
-                                            )
-                                        } else {
-                                            DetalleCuartelScreen(
-                                                nombreCuartel =
-                                                    cuartelSeleccionado!!,
-                                                onVolver = {
-                                                    cuartelSeleccionado = null
-                                                }
-                                            )
-                                        }
-                                    }
-
                                     seccionActual == "Alertas" -> {
                                         AlertasScreen(
                                             onAlertaSeleccionada = { alerta ->
@@ -189,11 +161,15 @@ class MainActivity : ComponentActivity() {
                                         InicioScreen()
                                     }
                                 }
+
                                 usuarioActual?.let { usuario ->
                                     Box(
                                         modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(start = 8.dp, top = 4.dp)
+                                            .align(Alignment.TopEnd)
+                                            .padding(
+                                                start = 8.dp,
+                                                top = 4.dp
+                                            )
                                     ) {
                                         MenuUsuarios(
                                             usuario = usuario,
@@ -202,7 +178,6 @@ class MainActivity : ComponentActivity() {
                                                 mostrarInicio = false
                                                 mostrarRegistro = false
                                                 seccionActual = "Inicio"
-                                                cuartelSeleccionado = null
                                                 alertaSeleccionada = null
                                             }
                                         )

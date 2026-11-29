@@ -26,7 +26,7 @@ fun MenuUsuarios(
     val rolMostrar = when (usuario.rol) {
         "TECNICO" -> "Técnico"
         "SUPERVISOR" -> "Supervisor"
-        else -> "Usuario común"
+        else -> "Gerente"
     }
 
     Column {

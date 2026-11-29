@@ -2,19 +2,9 @@ package com.example.evaluacion2.ui.Screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,8 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 
 private val VerdeAlertas = Color(0xFF287D46)
 private val FondoAlertas = Color(0xFFF7F8F5)
@@ -41,41 +29,41 @@ data class AlertaAgro(
 fun AlertasScreen(
     onAlertaSeleccionada: (AlertaAgro) -> Unit = {}
 ) {
-    val alertas = listOf(
+    val cuarteles = listOf(
         AlertaAgro(
-            titulo = "Riesgo de helada",
-            cuartel = "B-04 · El Maitén",
-            descripcion = "Temperatura registrada de 2,1 °C.",
-            nivel = "ALTO",
-            color = Color(0xFFC62828),
-            tipo = "helada"
-        ),
-        AlertaAgro(
-            titulo = "Humedad del sector",
+            titulo = "Los Olivos",
             cuartel = "A-01 · Los Olivos",
-            descripcion = "Humedad relativa registrada de 72 %.",
-            nivel = "INFORMATIVO",
+            descripcion = "Consultar sensores y alertas de este cuartel.",
+            nivel = "VER DETALLE",
             color = VerdeAlertas,
-            tipo = "humedad"
+            tipo = "cuartel"
         ),
         AlertaAgro(
-            titulo = "Condiciones estables",
-            cuartel = "C-02 · La Quebrada",
-            descripcion = "Sin condiciones críticas reportadas.",
-            nivel = "NORMAL",
+            titulo = "El Maitén",
+            cuartel = "B-04 · El Maitén",
+            descripcion = "Consultar sensores y alertas de este cuartel.",
+            nivel = "VER DETALLE",
             color = VerdeAlertas,
-            tipo = "estable"
+            tipo = "cuartel"
+        ),
+        AlertaAgro(
+            titulo = "La Quebrada",
+            cuartel = "C-02 · La Quebrada",
+            descripcion = "Consultar sensores y alertas de este cuartel.",
+            nivel = "VER DETALLE",
+            color = VerdeAlertas,
+            tipo = "cuartel"
         )
     )
 
     Scaffold(
         containerColor = FondoAlertas
-    ) { padding ->
+    ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(FondoAlertas)
-                .verticalScroll(rememberScrollState())
+                .padding(paddingValues)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Text(
@@ -93,56 +81,24 @@ fun AlertasScreen(
                 color = Color.DarkGray
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFFF0F2DF)
-                )
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = "ALERTAS REGISTRADAS",
-                        fontSize = 11.sp,
-                        color = Color(0xFF53604B)
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "${alertas.count { it.nivel == "ALTO" }} alerta de nivel alto",
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF24372B)
-                    )
-
-                    Text(
-                        text = "Información simulada para demostración",
-                        fontSize = 12.sp,
-                        color = Color.DarkGray
-                    )
-                }
-            }
-
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "Eventos recientes",
-                fontSize = 19.sp,
+                text = "Cuarteles",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = Color(0xFF24372B)
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            alertas.forEach { alerta ->
+            cuarteles.forEach { cuartel ->
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
                         .clickable {
-                            onAlertaSeleccionada(alerta)
+                            onAlertaSeleccionada(cuartel)
                         },
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(
@@ -152,32 +108,35 @@ fun AlertasScreen(
                         defaultElevation = 1.dp
                     )
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = alerta.titulo,
-                                fontSize = 16.sp,
+                                text = cuartel.titulo,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF24372B),
-                                modifier = Modifier.weight(1f)
+                                color = Color(0xFF24372B)
                             )
 
                             Text(
-                                text = alerta.nivel,
+                                text = cuartel.nivel,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = alerta.color
+                                color = cuartel.color
                             )
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = alerta.cuartel,
+                            text = cuartel.cuartel,
                             fontSize = 13.sp,
                             color = VerdeAlertas
                         )
@@ -185,7 +144,7 @@ fun AlertasScreen(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
-                            text = alerta.descripcion,
+                            text = cuartel.descripcion,
                             fontSize = 13.sp,
                             color = Color.DarkGray
                         )
