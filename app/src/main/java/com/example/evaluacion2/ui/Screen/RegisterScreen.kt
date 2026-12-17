@@ -1,4 +1,3 @@
-
 package com.example.evaluacion2.ui.Screen
 
 import android.util.Patterns
@@ -8,34 +7,36 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.runtime.rememberCoroutineScope
-import com.example.evaluacion2.Data.AppDatabase
-import com.example.evaluacion2.Model.Usuarios
+import com.example.evaluacion2.Data.Api.RegistroUsuarioRequest
+import com.example.evaluacion2.Data.Api.RetrofitCliente
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
 
 @Composable
 fun RegisterScreen(
     onVolverLogin: () -> Unit
 ) {
-    val context = LocalContext.current
-    val dao = remember { AppDatabase.getDatabase(context).usuarioDao() }
     val scope = rememberCoroutineScope()
 
     var nombre by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmarPassword by remember { mutableStateOf("") }
+
     var rolSeleccionado by remember { mutableStateOf("USUARIO") }
     var mostrarRoles by remember { mutableStateOf(false) }
+
     var mensaje by remember { mutableStateOf<String?>(null) }
+    var registroExitoso by remember { mutableStateOf(false) }
     var registrando by remember { mutableStateOf(false) }
 
     Scaffold { paddingValues ->
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -44,9 +45,19 @@ fun RegisterScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text("AgroAlerta", style = MaterialTheme.typography.headlineMedium)
+
+            Text(
+                "AgroAlerta",
+                style = MaterialTheme.typography.headlineMedium
+            )
+
             Spacer(Modifier.height(8.dp))
-            Text("Crear cuenta", style = MaterialTheme.typography.titleLarge)
+
+            Text(
+                "Crear cuenta",
+                style = MaterialTheme.typography.titleLarge
+            )
+
             Spacer(Modifier.height(24.dp))
 
             OutlinedTextField(
@@ -54,8 +65,12 @@ fun RegisterScreen(
                 onValueChange = { nombre = it },
                 label = { Text("Nombre completo") },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Next
+                )
             )
+
             Spacer(Modifier.height(12.dp))
 
             OutlinedTextField(
@@ -69,6 +84,7 @@ fun RegisterScreen(
                 ),
                 singleLine = true
             )
+
             Spacer(Modifier.height(12.dp))
 
             OutlinedTextField(
@@ -77,9 +93,13 @@ fun RegisterScreen(
                 label = { Text("Contraseña") },
                 modifier = Modifier.fillMaxWidth(),
                 visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Next
+                ),
                 singleLine = true
             )
+
             Spacer(Modifier.height(12.dp))
 
             OutlinedTextField(
@@ -88,9 +108,13 @@ fun RegisterScreen(
                 label = { Text("Confirmar contraseña") },
                 modifier = Modifier.fillMaxWidth(),
                 visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done
+                ),
                 singleLine = true
             )
+
             Spacer(Modifier.height(24.dp))
 
             Text(
@@ -119,6 +143,7 @@ fun RegisterScreen(
                     expanded = mostrarRoles,
                     onDismissRequest = { mostrarRoles = false }
                 ) {
+
                     DropdownMenuItem(
                         text = { Text("👤 Gerente") },
                         onClick = {
@@ -150,45 +175,86 @@ fun RegisterScreen(
             Button(
                 enabled = !registrando,
                 onClick = {
+
                     val correo = email.trim().lowercase()
 
                     when {
-                        nombre.isBlank() || correo.isBlank() ||
-                                password.isBlank() || confirmarPassword.isBlank() -> {
+
+                        nombre.isBlank() ||
+                                correo.isBlank() ||
+                                password.isBlank() ||
+                                confirmarPassword.isBlank() -> {
+
                             mensaje = "Completa todos los campos."
+                            registroExitoso = false
                         }
 
-                        !Patterns.EMAIL_ADDRESS.matcher(correo).matches() -> {
+                        !Patterns.EMAIL_ADDRESS
+                            .matcher(correo)
+                            .matches() -> {
+
                             mensaje = "Ingresa un correo electrónico válido."
+                            registroExitoso = false
                         }
 
                         password != confirmarPassword -> {
+
                             mensaje = "Las contraseñas no coinciden."
+                            registroExitoso = false
                         }
 
                         else -> {
-                            scope.launch {
-                                registrando = true
-                                try {
-                                    val existente = dao.buscarPorEmail(correo)
 
-                                    if (existente != null) {
-                                        mensaje = "Ese correo ya está registrado."
-                                    } else {
-                                        dao.registrarUsuario(
-                                            Usuarios(
+                            scope.launch {
+
+                                registrando = true
+
+                                try {
+
+                                    val respuesta =
+                                        RetrofitCliente.instancia.registrarUsuario(
+                                            RegistroUsuarioRequest(
+                                                nombre = nombre.trim(),
                                                 email = correo,
                                                 password = password,
-                                                rol = rolSeleccionado,
-                                                nombre = nombre.trim()
+                                                rol = rolSeleccionado
                                             )
                                         )
-                                        mensaje = "¡Cuenta creada correctamente! Ya puedes iniciar sesión."
+
+                                    if (respuesta.success) {
+
+                                        mensaje =
+                                            "¡Cuenta creada correctamente! Ya puedes iniciar sesión."
+
+                                        registroExitoso = true
+
+                                    } else {
+
+                                        mensaje = respuesta.mensaje
+                                        registroExitoso = false
                                     }
+
+                                } catch (e: HttpException) {
+
+                                    mensaje = when (e.code()) {
+                                        409 -> "Ese correo ya está registrado."
+                                        400 -> "Los datos enviados no son válidos."
+                                        else -> "Error del servidor: ${e.code()}"
+                                    }
+
+                                    registroExitoso = false
+
                                 } catch (e: Exception) {
+
                                     e.printStackTrace()
-                                    mensaje = "Error al crear cuenta: ${e.message}"
+
+                                    mensaje =
+                                        "No se pudo conectar con el servidor. Comprueba tu conexión."
+
+                                    registroExitoso = false
+
                                 } finally {
+
                                     registrando = false
                                 }
                             }
@@ -197,7 +263,10 @@ fun RegisterScreen(
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (registrando) "Registrando..." else "Crear cuenta")
+                Text(
+                    if (registrando) "Registrando..."
+                    else "Crear cuenta"
+                )
             }
 
             Spacer(Modifier.height(12.dp))
@@ -212,17 +281,31 @@ fun RegisterScreen(
     }
 
     if (mensaje != null) {
+
         AlertDialog(
             onDismissRequest = { mensaje = null },
-            title = { Text("AgroAlerta") },
-            text = { Text(mensaje.orEmpty()) },
+
+            title = {
+                Text("AgroAlerta")
+            },
+
+            text = {
+                Text(mensaje.orEmpty())
+            },
+
             confirmButton = {
+
                 TextButton(
                     onClick = {
-                        val registroExitoso =
-                            mensaje == "¡Cuenta creada correctamente! Ya puedes iniciar sesión."
+
+                        val volverLogin = registroExitoso
+
                         mensaje = null
-                        if (registroExitoso) onVolverLogin()
+                        registroExitoso = false
+
+                        if (volverLogin) {
+                            onVolverLogin()
+                        }
                     }
                 ) {
                     Text("Aceptar")

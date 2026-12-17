@@ -14,14 +14,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.evaluacion2.Data.AppDatabase
-import com.example.evaluacion2.Data.InicializadorDispositivos
+
+import com.example.evaluacion2.Data.Api.ActuadorApi
 import com.example.evaluacion2.Data.Api.ClimaApi
-import com.example.evaluacion2.Model.Actuador
+import com.example.evaluacion2.Data.Api.RetrofitCliente
+import com.example.evaluacion2.Data.Api.SensorApi
+import com.example.evaluacion2.Data.AppDatabase
 import com.example.evaluacion2.Model.RegistroClima
-import com.example.evaluacion2.Model.Sensor
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -64,10 +67,15 @@ private fun textoEstadoInicio(estado: String): String {
 
 @Composable
 fun InicioScreen() {
+
     val context = LocalContext.current
 
     val dao = remember(context) {
         AppDatabase.getDatabase(context).usuarioDao()
+    }
+
+    val api = remember {
+        RetrofitCliente.instancia
     }
 
     var cuartelSeleccionado by remember {
@@ -90,29 +98,58 @@ fun InicioScreen() {
         mutableStateOf(false)
     }
 
-    LaunchedEffect(context) {
-        InicializadorDispositivos.inicializar(context)
+    var sensores by remember {
+        mutableStateOf<List<SensorApi>>(emptyList())
     }
 
-    val sensoresFlow = remember(dao, cuartelSeleccionado.codigo) {
-        dao.observarSensores(cuartelSeleccionado.codigo)
+    var actuadores by remember {
+        mutableStateOf<List<ActuadorApi>>(emptyList())
     }
 
-    val actuadoresFlow = remember(dao, cuartelSeleccionado.codigo) {
-        dao.observarActuadores(cuartelSeleccionado.codigo)
+    var cargandoDispositivos by remember {
+        mutableStateOf(true)
     }
 
-    val sensores by sensoresFlow.collectAsState(initial = emptyList())
-    val actuadores by actuadoresFlow.collectAsState(initial = emptyList())
+    var errorDispositivos by remember {
+        mutableStateOf<String?>(null)
+    }
 
     val sistemaAntihieladas = actuadores.find {
         it.nombre == "Sistema anti-heladas"
     }
 
     LaunchedEffect(cuartelSeleccionado.codigo) {
+
         val codigo = cuartelSeleccionado.codigo
 
-        // Mostrar primero la última lectura guardada para este cuartel.
+        cargandoDispositivos = true
+        errorDispositivos = null
+
+        sensores = emptyList()
+        actuadores = emptyList()
+
+        try {
+
+            val respuestaSensores = withContext(Dispatchers.IO) {
+                api.obtenerSensores(codigo)
+            }
+
+            val respuestaActuadores = withContext(Dispatchers.IO) {
+                api.obtenerActuadores(codigo)
+            }
+
+            sensores = respuestaSensores.sensores
+            actuadores = respuestaActuadores.actuadores
+
+        } catch (e: Exception) {
+
+            errorDispositivos =
+                "No se pudieron cargar los dispositivos: ${e.message}"
+
+        } finally {
+            cargandoDispositivos = false
+        }
+
         clima = withContext(Dispatchers.IO) {
             dao.obtenerRegistroClima(codigo)
         }
@@ -120,11 +157,14 @@ fun InicioScreen() {
         val coordenadas = coordenadasCuarteles[codigo]
 
         if (coordenadas != null) {
+
             cargandoClima = true
             errorClima = false
 
             try {
+
                 val respuesta = withContext(Dispatchers.IO) {
+
                     ClimaApi.crear().obtenerClima(
                         latitud = coordenadas.latitud,
                         longitud = coordenadas.longitud
@@ -138,19 +178,33 @@ fun InicioScreen() {
 
                 val ahora = System.currentTimeMillis()
 
-                // Seleccionar la hora del pronóstico más cercana a la hora actual.
-                val indiceActual = respuesta.hourly.time.indices.minByOrNull { indice ->
-                    val fecha = formatoHora.parse(respuesta.hourly.time[indice])
-                    kotlin.math.abs((fecha?.time ?: Long.MAX_VALUE) - ahora)
-                }
+                val indiceActual =
+                    respuesta.hourly.time.indices.minByOrNull { indice ->
+
+                        val fecha = formatoHora.parse(
+                            respuesta.hourly.time[indice]
+                        )
+
+                        kotlin.math.abs(
+                            (fecha?.time ?: Long.MAX_VALUE) - ahora
+                        )
+                    }
 
                 if (indiceActual != null) {
+
                     val lectura = RegistroClima(
                         cuartelId = codigo,
-                        temperatura = respuesta.hourly.temperature_2m[indiceActual],
-                        humedadAire = respuesta.hourly.relative_humidity_2m[indiceActual],
+                        temperatura =
+                            respuesta.hourly.temperature_2m[indiceActual],
+
+                        humedadAire =
+                            respuesta.hourly.relative_humidity_2m[indiceActual],
+
                         humedadSuelo =
-                            respuesta.hourly.soil_moisture_0_to_1cm[indiceActual] * 100.0,
+                            respuesta.hourly.soil_moisture_0_to_1cm[
+                                indiceActual
+                            ] * 100.0,
+
                         fechaConsulta = ahora
                     )
 
@@ -159,11 +213,15 @@ fun InicioScreen() {
                     }
 
                     clima = lectura
+
                 } else {
                     errorClima = true
                 }
+
             } catch (e: Exception) {
+
                 errorClima = true
+
             } finally {
                 cargandoClima = false
             }
@@ -177,6 +235,7 @@ fun InicioScreen() {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 12.dp)
     ) {
+
         Text(
             text = "Inicio",
             color = Color(0xFF24372B),
@@ -194,6 +253,7 @@ fun InicioScreen() {
         Spacer(modifier = Modifier.height(8.dp))
 
         Box {
+
             OutlinedButton(
                 onClick = {
                     menuCuartelesAbierto = true
@@ -201,6 +261,7 @@ fun InicioScreen() {
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             ) {
+
                 Text(
                     text = cuartelSeleccionado.nombreCompleto,
                     modifier = Modifier.weight(1f)
@@ -215,7 +276,9 @@ fun InicioScreen() {
                     menuCuartelesAbierto = false
                 }
             ) {
+
                 cuartelesInicio.forEach { cuartel ->
+
                     DropdownMenuItem(
                         text = {
                             Text(cuartel.nombreCompleto)
@@ -251,7 +314,6 @@ fun InicioScreen() {
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Tarjeta principal de temperatura obtenida desde Open-Meteo.
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
@@ -259,9 +321,11 @@ fun InicioScreen() {
                 containerColor = FondoInicio
             )
         ) {
+
             Column(
                 modifier = Modifier.padding(24.dp)
             ) {
+
                 Text(
                     text = "TEMPERATURA",
                     color = Color(0xFF53604B),
@@ -273,7 +337,11 @@ fun InicioScreen() {
                 Text(
                     text = clima?.let {
                         "${"%.1f".format(Locale.getDefault(), it.temperatura)} °C"
-                    } ?: if (cargandoClima) "Consultando..." else "Sin datos",
+                    } ?: if (cargandoClima) {
+                        "Consultando..."
+                    } else {
+                        "Sin datos"
+                    },
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF24372B)
@@ -283,13 +351,20 @@ fun InicioScreen() {
 
                 Text(
                     text = when {
-                        cargandoClima -> "Actualizando datos climáticos..."
+                        cargandoClima ->
+                            "Actualizando datos climáticos..."
+
                         errorClima && clima != null ->
                             "Mostrando última lectura guardada"
 
-                        errorClima -> "No se pudo obtener el clima"
-                        clima != null -> "Datos climáticos de Open-Meteo"
-                        else -> "Esperando información"
+                        errorClima ->
+                            "No se pudo obtener el clima"
+
+                        clima != null ->
+                            "Datos climáticos de Open-Meteo"
+
+                        else ->
+                            "Esperando información"
                     },
                     fontSize = 13.sp,
                     color = Color(0xFF596458)
@@ -311,7 +386,11 @@ fun InicioScreen() {
             titulo = "Humedad relativa del aire",
             valor = clima?.let {
                 "${it.humedadAire} %"
-            } ?: if (cargandoClima) "Consultando..." else "Sin datos"
+            } ?: if (cargandoClima) {
+                "Consultando..."
+            } else {
+                "Sin datos"
+            }
         )
 
         HorizontalDivider(color = Color(0xFFDCE4DA))
@@ -320,7 +399,11 @@ fun InicioScreen() {
             titulo = "Humedad del suelo",
             valor = clima?.let {
                 "${"%.1f".format(Locale.getDefault(), it.humedadSuelo)} %"
-            } ?: if (cargandoClima) "Consultando..." else "Sin datos"
+            } ?: if (cargandoClima) {
+                "Consultando..."
+            } else {
+                "Sin datos"
+            }
         )
 
         HorizontalDivider(color = Color(0xFFDCE4DA))
@@ -328,8 +411,12 @@ fun InicioScreen() {
         FilaCondicionInicio(
             titulo = "Sistema antihieladas",
             valor = sistemaAntihieladas?.let {
-                if (it.activo) "Activo" else "Desactivado"
-            } ?: "Sin datos"
+                if (it.activo == 1) "Activo" else "Desactivado"
+            } ?: if (cargandoDispositivos) {
+                "Consultando..."
+            } else {
+                "Sin datos"
+            }
         )
 
         HorizontalDivider(color = Color(0xFFDCE4DA))
@@ -344,15 +431,32 @@ fun InicioScreen() {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        if (sensores.isEmpty()) {
+        if (cargandoDispositivos) {
+
+            CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+
+        } else if (errorDispositivos != null) {
+
             Text(
-                text = "Cargando sensores...",
+                text = errorDispositivos!!,
+                color = Color(0xFFD32F2F),
+                fontSize = 13.sp
+            )
+
+        } else if (sensores.isEmpty()) {
+
+            Text(
+                text = "No hay sensores registrados en este cuartel.",
                 color = Color.Gray
             )
-        }
 
-        sensores.forEach { sensor ->
-            SensorConsultaInicio(sensor)
+        } else {
+
+            sensores.forEach { sensor ->
+                SensorConsultaInicio(sensor)
+            }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -365,15 +469,25 @@ fun InicioScreen() {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        if (actuadores.isEmpty()) {
+        if (cargandoDispositivos) {
+
             Text(
-                text = "Cargando actuadores...",
+                text = "Consultando actuadores...",
                 color = Color.Gray
             )
-        }
 
-        actuadores.forEach { actuador ->
-            ActuadorConsultaInicio(actuador)
+        } else if (errorDispositivos == null && actuadores.isEmpty()) {
+
+            Text(
+                text = "No hay actuadores registrados en este cuartel.",
+                color = Color.Gray
+            )
+
+        } else if (errorDispositivos == null) {
+
+            actuadores.forEach { actuador ->
+                ActuadorConsultaInicio(actuador)
+            }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -381,20 +495,25 @@ fun InicioScreen() {
 }
 
 @Composable
-private fun SensorConsultaInicio(sensor: Sensor) {
+private fun SensorConsultaInicio(sensor: SensorApi) {
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 10.dp),
+
         colors = CardDefaults.cardColors(
             containerColor = Color.White
         ),
+
         shape = RoundedCornerShape(16.dp)
     ) {
+
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
+
             Text(
                 text = sensor.nombre,
                 fontWeight = FontWeight.Bold,
@@ -423,23 +542,29 @@ private fun SensorConsultaInicio(sensor: Sensor) {
 }
 
 @Composable
-private fun ActuadorConsultaInicio(actuador: Actuador) {
+private fun ActuadorConsultaInicio(actuador: ActuadorApi) {
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 10.dp),
+
         colors = CardDefaults.cardColors(
             containerColor = Color.White
         ),
+
         shape = RoundedCornerShape(16.dp)
     ) {
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
+
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+
             Text(
                 text = actuador.nombre,
                 fontWeight = FontWeight.Bold,
@@ -448,12 +573,18 @@ private fun ActuadorConsultaInicio(actuador: Actuador) {
             )
 
             Text(
-                text = if (actuador.activo) "Activo" else "Desactivado",
-                color = if (actuador.activo) {
+                text = if (actuador.activo == 1) {
+                    "Activo"
+                } else {
+                    "Desactivado"
+                },
+
+                color = if (actuador.activo == 1) {
                     VerdeInicio
                 } else {
                     Color(0xFFD32F2F)
                 },
+
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp
             )
@@ -461,17 +592,21 @@ private fun ActuadorConsultaInicio(actuador: Actuador) {
     }
 }
 
+
 @Composable
 private fun FilaCondicionInicio(
     titulo: String,
     valor: String
 ) {
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 16.dp),
+
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+
         Text(
             text = titulo,
             fontSize = 14.sp,

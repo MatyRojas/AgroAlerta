@@ -8,12 +8,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.evaluacion2.Data.AppDatabase
-import com.example.evaluacion2.Model.Sensor
-import com.example.evaluacion2.Model.EventoHistorial
+import com.example.evaluacion2.Data.Api.ActualizarSensorRequest
+import com.example.evaluacion2.Data.Api.RetrofitCliente
+import com.example.evaluacion2.Data.Api.SensorApi
 import kotlinx.coroutines.launch
 
 private val cuartelesTecnico = listOf(
@@ -22,7 +21,7 @@ private val cuartelesTecnico = listOf(
     "C-02"
 )
 
-private fun nombreCuartel(id: String): String {
+private fun nombreCuartelTecnico(id: String): String {
     return when (id) {
         "A-01" -> "Los Olivos"
         "B-04" -> "El Maitén"
@@ -31,7 +30,7 @@ private fun nombreCuartel(id: String): String {
     }
 }
 
-private fun colorEstado(estado: String): Color {
+private fun colorEstadoTecnico(estado: String): Color {
     return when (estado) {
         "FUNCIONANDO" -> Color(0xFF287D46)
         "CON_FALLA" -> Color(0xFFD32F2F)
@@ -40,7 +39,7 @@ private fun colorEstado(estado: String): Color {
     }
 }
 
-private fun textoEstado(estado: String): String {
+private fun textoEstadoTecnico(estado: String): String {
     return when (estado) {
         "FUNCIONANDO" -> "Funcionando"
         "CON_FALLA" -> "Con falla"
@@ -51,11 +50,8 @@ private fun textoEstado(estado: String): String {
 
 @Composable
 fun TecnicoScreen() {
-    val context = LocalContext.current
-    val dao = remember(context) {
-        AppDatabase.getDatabase(context).usuarioDao()
-    }
 
+    val api = remember { RetrofitCliente.instancia }
     val scope = rememberCoroutineScope()
 
     var cuartelSeleccionado by remember {
@@ -66,11 +62,38 @@ fun TecnicoScreen() {
         mutableStateOf(false)
     }
 
-    val sensoresFlow = remember(dao, cuartelSeleccionado) {
-        dao.observarSensores(cuartelSeleccionado)
+    var sensores by remember {
+        mutableStateOf<List<SensorApi>>(emptyList())
     }
 
-    val sensores by sensoresFlow.collectAsState(initial = emptyList())
+    var cargando by remember {
+        mutableStateOf(true)
+    }
+
+    var error by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var sensorActualizandoId by remember {
+        mutableStateOf<Int?>(null)
+    }
+
+    LaunchedEffect(cuartelSeleccionado) {
+
+        cargando = true
+        error = null
+
+        try {
+            val respuesta = api.obtenerSensores(cuartelSeleccionado)
+
+            sensores = respuesta.sensores
+
+        } catch (e: Exception) {
+            error = "No se pudieron cargar los sensores: ${e.message}"
+        } finally {
+            cargando = false
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -78,6 +101,7 @@ fun TecnicoScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+
         item {
             Text(
                 text = "Panel técnico",
@@ -100,22 +124,29 @@ fun TecnicoScreen() {
 
             Box {
                 OutlinedButton(
-                    onClick = { selectorAbierto = true },
+                    onClick = {
+                        selectorAbierto = true
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        "$cuartelSeleccionado - ${nombreCuartel(cuartelSeleccionado)}"
+                        "$cuartelSeleccionado - " +
+                                nombreCuartelTecnico(cuartelSeleccionado)
                     )
                 }
 
                 DropdownMenu(
                     expanded = selectorAbierto,
-                    onDismissRequest = { selectorAbierto = false }
+                    onDismissRequest = {
+                        selectorAbierto = false
+                    }
                 ) {
                     cuartelesTecnico.forEach { cuartel ->
                         DropdownMenuItem(
                             text = {
-                                Text("$cuartel - ${nombreCuartel(cuartel)}")
+                                Text(
+                                    "$cuartel - ${nombreCuartelTecnico(cuartel)}"
+                                )
                             },
                             onClick = {
                                 cuartelSeleccionado = cuartel
@@ -141,43 +172,92 @@ fun TecnicoScreen() {
             )
         }
 
-        if (sensores.isEmpty()) {
+        if (cargando) {
             item {
-                CircularProgressIndicator()
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
             }
         }
 
-        items(sensores, key = { it.id }) { sensor ->
+        if (error != null) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFFFEBEE)
+                    )
+                ) {
+                    Text(
+                        text = error!!,
+                        modifier = Modifier.padding(16.dp),
+                        color = Color(0xFFD32F2F)
+                    )
+                }
+            }
+        }
+
+        items(
+            items = sensores,
+            key = { sensor -> sensor.id }
+        ) { sensor ->
+            // CAMBIAR SENSORES
             SensorTecnicoCard(
                 sensor = sensor,
+                actualizando = sensorActualizandoId == sensor.id,
                 onCambioEstado = { nuevoEstado ->
-                    scope.launch {
-                        if (sensor.estado != nuevoEstado) {
-                            val fecha = System.currentTimeMillis()
 
-                            dao.insertarEventoHistorial(
-                                EventoHistorial(
-                                    cuartelId = cuartelSeleccionado,
-                                    dispositivo = sensor.nombre,
-                                    tipo = "Sensor",
-                                    estadoAnterior = sensor.estado,
-                                    estadoNuevo = nuevoEstado,
-                                    fecha = fecha
+                    if (sensor.estado != nuevoEstado) {
+
+                        scope.launch {
+
+                            sensorActualizandoId = sensor.id
+                            error = null
+
+                            try {
+                                val respuesta = api.actualizarSensor(
+                                    ActualizarSensorRequest(
+                                        id = sensor.id,
+                                        estado = nuevoEstado
+                                    )
                                 )
-                            )
 
-                            dao.actualizarEstadoSensor(
-                                id = sensor.id,
-                                estado = nuevoEstado,
-                                fecha = fecha
-                            )
+                                if (respuesta.success) {
+
+                                    sensores = sensores.map { actual ->
+                                        if (actual.id == sensor.id) {
+                                            actual.copy(
+                                                estado = nuevoEstado,
+                                                fechaActualizacion =
+                                                    System.currentTimeMillis()
+                                            )
+                                        } else {
+                                            actual
+                                        }
+                                    }
+
+                                } else {
+                                    error = respuesta.mensaje
+                                }
+
+                            } catch (e: Exception) {
+                                error =
+                                    "No se pudo actualizar el sensor: ${e.message}"
+                            } finally {
+                                sensorActualizandoId = null
+                            }
                         }
                     }
                 }
             )
         }
 
-        if (sensores.any { it.estado != "FUNCIONANDO" }) {
+        if (!cargando && sensores.any {
+                it.estado != "FUNCIONANDO"
+            }
+        ) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -198,7 +278,8 @@ fun TecnicoScreen() {
                             .filter { it.estado != "FUNCIONANDO" }
                             .forEach { sensor ->
                                 Text(
-                                    "${sensor.nombre}: ${textoEstado(sensor.estado)}"
+                                    "${sensor.nombre}: " +
+                                            textoEstadoTecnico(sensor.estado)
                                 )
                             }
                     }
@@ -218,9 +299,11 @@ fun TecnicoScreen() {
 
 @Composable
 private fun SensorTecnicoCard(
-    sensor: Sensor,
+    sensor: SensorApi,
+    actualizando: Boolean,
     onCambioEstado: (String) -> Unit
 ) {
+
     var menuAbierto by remember(sensor.id) {
         mutableStateOf(false)
     }
@@ -235,6 +318,7 @@ private fun SensorTecnicoCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+
             Text(
                 text = sensor.nombre,
                 fontWeight = FontWeight.Bold
@@ -250,37 +334,54 @@ private fun SensorTecnicoCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+
                 Text(
-                    text = textoEstado(sensor.estado),
-                    color = colorEstado(sensor.estado),
+                    text = textoEstadoTecnico(sensor.estado),
+                    color = colorEstadoTecnico(sensor.estado),
                     fontWeight = FontWeight.Bold
                 )
 
-                Box {
-                    TextButton(
-                        onClick = { menuAbierto = true }
-                    ) {
-                        Text("Cambiar estado")
-                    }
+                if (actualizando) {
 
-                    DropdownMenu(
-                        expanded = menuAbierto,
-                        onDismissRequest = { menuAbierto = false }
-                    ) {
-                        listOf(
-                            "FUNCIONANDO",
-                            "CON_FALLA",
-                            "MANTENIMIENTO"
-                        ).forEach { estado ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(textoEstado(estado))
-                                },
-                                onClick = {
-                                    onCambioEstado(estado)
-                                    menuAbierto = false
-                                }
-                            )
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 2.dp
+                    )
+
+                } else {
+
+                    Box {
+                        TextButton(
+                            onClick = {
+                                menuAbierto = true
+                            }
+                        ) {
+                            Text("Cambiar estado")
+                        }
+
+                        DropdownMenu(
+                            expanded = menuAbierto,
+                            onDismissRequest = {
+                                menuAbierto = false
+                            }
+                        ) {
+
+                            listOf(
+                                "FUNCIONANDO",
+                                "CON_FALLA",
+                                "MANTENIMIENTO"
+                            ).forEach { estado ->
+
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(textoEstadoTecnico(estado))
+                                    },
+                                    onClick = {
+                                        onCambioEstado(estado)
+                                        menuAbierto = false
+                                    }
+                                )
+                            }
                         }
                     }
                 }

@@ -8,13 +8,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.evaluacion2.Data.AppDatabase
-import com.example.evaluacion2.Model.Actuador
-import com.example.evaluacion2.Model.Sensor
-import com.example.evaluacion2.Model.EventoHistorial
+import com.example.evaluacion2.Data.Api.ActualizarActuadorRequest
+import com.example.evaluacion2.Data.Api.ActuadorApi
+import com.example.evaluacion2.Data.Api.RetrofitCliente
+import com.example.evaluacion2.Data.Api.SensorApi
 import kotlinx.coroutines.launch
 
 private val cuartelesSupervisor = listOf(
@@ -43,13 +42,9 @@ private fun estadoSensorSupervisor(estado: String): String {
 
 @Composable
 fun SupervisorScreen() {
-    val context = LocalContext.current
-
-    val dao = remember(context) {
-        AppDatabase.getDatabase(context).usuarioDao()
-    }
 
     val scope = rememberCoroutineScope()
+    val api = remember { RetrofitCliente.instancia }
 
     var cuartelSeleccionado by remember {
         mutableStateOf("A-01")
@@ -59,16 +54,46 @@ fun SupervisorScreen() {
         mutableStateOf(false)
     }
 
-    val sensoresFlow = remember(dao, cuartelSeleccionado) {
-        dao.observarSensores(cuartelSeleccionado)
+    var sensores by remember {
+        mutableStateOf<List<SensorApi>>(emptyList())
     }
 
-    val actuadoresFlow = remember(dao, cuartelSeleccionado) {
-        dao.observarActuadores(cuartelSeleccionado)
+    var actuadores by remember {
+        mutableStateOf<List<ActuadorApi>>(emptyList())
     }
 
-    val sensores by sensoresFlow.collectAsState(initial = emptyList())
-    val actuadores by actuadoresFlow.collectAsState(initial = emptyList())
+    var cargando by remember {
+        mutableStateOf(true)
+    }
+
+    var error by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var actuadorActualizandoId by remember {
+        mutableStateOf<Int?>(null)
+    }
+
+    LaunchedEffect(cuartelSeleccionado) {
+        cargando = true
+        error = null
+
+        try {
+            val respuestaSensores =
+                api.obtenerSensores(cuartelSeleccionado)
+
+            val respuestaActuadores =
+                api.obtenerActuadores(cuartelSeleccionado)
+
+            sensores = respuestaSensores.sensores
+            actuadores = respuestaActuadores.actuadores
+
+        } catch (e: Exception) {
+            error = "No se pudieron cargar los datos: ${e.message}"
+        } finally {
+            cargando = false
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -76,6 +101,7 @@ fun SupervisorScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+
         item {
             Text(
                 text = "Panel de supervisión",
@@ -89,7 +115,6 @@ fun SupervisorScreen() {
             )
         }
 
-        // Selector de cuartel
         item {
             Text(
                 text = "Seleccionar cuartel",
@@ -132,8 +157,22 @@ fun SupervisorScreen() {
                 }
             }
         }
+        if (error != null) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFFFEBEE)
+                    )
+                ) {
+                    Text(
+                        text = error!!,
+                        modifier = Modifier.padding(16.dp),
+                        color = Color(0xFFD32F2F)
+                    )
+                }
+            }
+        }
 
-        // Parámetros de sensores
         item {
             Text(
                 text = "Parámetros de sensores",
@@ -142,9 +181,13 @@ fun SupervisorScreen() {
             )
         }
 
-        if (sensores.isEmpty()) {
+        if (cargando) {
             item {
                 CircularProgressIndicator()
+            }
+        } else if (sensores.isEmpty()) {
+            item {
+                Text("No hay sensores registrados en este cuartel.")
             }
         }
 
@@ -155,7 +198,6 @@ fun SupervisorScreen() {
             SensorSupervisorCard(sensor)
         }
 
-        // Alertas de sensores, reemplaza la alerta de helada
         item {
             Text(
                 text = "Alertas",
@@ -192,7 +234,7 @@ fun SupervisorScreen() {
                     }
                 }
             }
-        } else {
+        } else if (!cargando) {
             item {
                 Text(
                     text = "No hay sensores que requieran mantenimiento.",
@@ -201,7 +243,6 @@ fun SupervisorScreen() {
             }
         }
 
-        // Control de actuadores
         item {
             Text(
                 text = "Control de actuadores",
@@ -216,9 +257,9 @@ fun SupervisorScreen() {
             )
         }
 
-        if (actuadores.isEmpty()) {
+        if (!cargando && actuadores.isEmpty()) {
             item {
-                CircularProgressIndicator()
+                Text("No hay actuadores registrados en este cuartel.")
             }
         }
 
@@ -226,30 +267,46 @@ fun SupervisorScreen() {
             items = actuadores,
             key = { actuador -> "actuador_${actuador.id}" }
         ) { actuador ->
+        // CAMBIAR ACTUADORES
             ActuadorSupervisorCard(
                 actuador = actuador,
                 cuartel = cuartelSeleccionado,
+                actualizando = actuadorActualizandoId == actuador.id,
                 onCambio = { nuevoEstado ->
+
                     scope.launch {
-                        if (actuador.activo != nuevoEstado) {
-                            val fecha = System.currentTimeMillis()
+                        if (actuador.activo != if (nuevoEstado) 1 else 0) {
 
-                            dao.insertarEventoHistorial(
-                                EventoHistorial(
-                                    cuartelId = cuartelSeleccionado,
-                                    dispositivo = actuador.nombre,
-                                    tipo = "Actuador",
-                                    estadoAnterior = if (actuador.activo) "Activo" else "Desactivado",
-                                    estadoNuevo = if (nuevoEstado) "Activo" else "Desactivado",
-                                    fecha = fecha
+                            actuadorActualizandoId = actuador.id
+                            error = null
+
+                            try {
+                                val respuesta = api.actualizarActuador(
+                                    ActualizarActuadorRequest(
+                                        id = actuador.id,
+                                        activo = if (nuevoEstado) 1 else 0
+                                    )
                                 )
-                            )
 
-                            dao.actualizarEstadoActuador(
-                                id = actuador.id,
-                                activo = nuevoEstado,
-                                fecha = fecha
-                            )
+                                if (respuesta.success) {
+                                    actuadores = actuadores.map { actual ->
+                                        if (actual.id == actuador.id) {
+                                            actual.copy(
+                                                activo = if (nuevoEstado) 1 else 0
+                                            )
+                                        } else {
+                                            actual
+                                        }
+                                    }
+                                } else {
+                                    error = respuesta.mensaje
+                                }
+
+                            } catch (e: Exception) {
+                                error = "No se pudo actualizar el actuador: ${e.message}"
+                            } finally {
+                                actuadorActualizandoId = null
+                            }
                         }
                     }
                 }
@@ -267,7 +324,8 @@ fun SupervisorScreen() {
 }
 
 @Composable
-private fun SensorSupervisorCard(sensor: Sensor) {
+private fun SensorSupervisorCard(sensor: SensorApi) {
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -305,10 +363,13 @@ private fun SensorSupervisorCard(sensor: Sensor) {
 
 @Composable
 private fun ActuadorSupervisorCard(
-    actuador: Actuador,
+    actuador: ActuadorApi,
     cuartel: String,
+    actualizando: Boolean,
     onCambio: (Boolean) -> Unit
 ) {
+    val activo = actuador.activo == 1
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -337,8 +398,8 @@ private fun ActuadorSupervisorCard(
                 )
 
                 Text(
-                    text = if (actuador.activo) "Activo" else "Desactivado",
-                    color = if (actuador.activo) {
+                    text = if (activo) "Activo" else "Desactivado",
+                    color = if (activo) {
                         Color(0xFF287D46)
                     } else {
                         Color(0xFFD32F2F)
@@ -347,10 +408,17 @@ private fun ActuadorSupervisorCard(
                 )
             }
 
-            Switch(
-                checked = actuador.activo,
-                onCheckedChange = onCambio
-            )
+            if (actualizando) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Switch(
+                    checked = activo,
+                    onCheckedChange = onCambio
+                )
+            }
         }
     }
 }

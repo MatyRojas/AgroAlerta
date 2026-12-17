@@ -1,48 +1,62 @@
 package com.example.evaluacion2.ui.Screen
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.evaluacion2.Data.AppDatabase
-import com.example.evaluacion2.Model.EventoHistorial
+import com.example.evaluacion2.Data.Api.EventoApi
+import com.example.evaluacion2.Data.Api.RetrofitCliente
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 @Composable
 fun HistorialScreen() {
-    val context = LocalContext.current
 
-    val dao = remember(context) {
-        AppDatabase.getDatabase(context).usuarioDao()
+    val api = remember { RetrofitCliente.instancia }
+    val scope = rememberCoroutineScope()
+
+    var eventos by remember {
+        mutableStateOf<List<EventoApi>>(emptyList())
     }
 
-    val eventosFlow = remember(dao) {
-        dao.observarHistorial()
+    var cargando by remember {
+        mutableStateOf(true)
     }
 
-    val eventos by eventosFlow.collectAsState(initial = emptyList())
+    var error by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    suspend fun cargarHistorial() {
+
+        cargando = true
+        error = null
+
+        try {
+            val respuesta = api.obtenerHistorial()
+
+            eventos = respuesta.eventos.sortedByDescending {
+                it.id
+            }
+
+        } catch (e: Exception) {
+            error = "No se pudo cargar el historial: ${e.message}"
+        } finally {
+            cargando = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        cargarHistorial()
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -50,6 +64,7 @@ fun HistorialScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+
         item {
             Text(
                 text = "Historial",
@@ -61,14 +76,59 @@ fun HistorialScreen() {
                 text = "Registro de cambios realizados en sensores y actuadores.",
                 color = Color.Gray
             )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Button(
+                onClick = {
+                    scope.launch {
+                        cargarHistorial()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !cargando
+            ) {
+                Text("Actualizar historial")
+            }
+
+            Text(
+                text = "Eventos registrados: ${eventos.size}",
+                fontWeight = FontWeight.Bold
+            )
         }
 
-        if (eventos.isEmpty()) {
+        if (cargando) {
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+        }
+
+        if (error != null) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFFFEBEE)
+                    )
+                ) {
+                    Text(
+                        text = error!!,
+                        modifier = Modifier.padding(16.dp),
+                        color = Color(0xFFD32F2F)
+                    )
+                }
+            }
+        }
+
+        if (!cargando && error == null && eventos.isEmpty()) {
             item {
                 Text(
                     text = "Todavía no hay eventos registrados.",
-                    color = Color.Gray,
-                    modifier = Modifier.padding(top = 12.dp)
+                    color = Color.Gray
                 )
             }
         }
@@ -77,17 +137,23 @@ fun HistorialScreen() {
             items = eventos,
             key = { evento -> evento.id }
         ) { evento ->
-            EventoHistorialCard(evento)
+            EventoHistorialCardApi(evento)
         }
     }
 }
 
 @Composable
-private fun EventoHistorialCard(evento: EventoHistorial) {
+private fun EventoHistorialCardApi(evento: EventoApi) {
+
     val colorEstado = when (evento.estadoNuevo) {
-        "CON_FALLA" -> Color(0xFFD32F2F)
+        "CON_FALLA",
+        "INACTIVO" -> Color(0xFFD32F2F)
+
         "MANTENIMIENTO" -> Color(0xFFE65100)
-        "FUNCIONANDO", "Activo" -> Color(0xFF287D46)
+
+        "FUNCIONANDO",
+        "ACTIVO" -> Color(0xFF287D46)
+
         else -> Color.Gray
     }
 
@@ -108,9 +174,11 @@ private fun EventoHistorialCard(evento: EventoHistorial) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
+
                 Text(
                     text = evento.dispositivo,
                     fontWeight = FontWeight.Bold,
@@ -125,7 +193,7 @@ private fun EventoHistorialCard(evento: EventoHistorial) {
             }
 
             Text(
-                text = "${evento.cuartelId} · ${nombreCuartelHistorial(evento.cuartelId)}",
+                text = "${evento.cuartelId} · ${nombreCuartelHistorialApi(evento.cuartelId)}",
                 color = Color.Gray,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -145,7 +213,7 @@ private fun EventoHistorialCard(evento: EventoHistorial) {
     }
 }
 
-private fun nombreCuartelHistorial(id: String): String {
+private fun nombreCuartelHistorialApi(id: String): String {
     return when (id) {
         "A-01" -> "Los Olivos"
         "B-04" -> "El Maitén"

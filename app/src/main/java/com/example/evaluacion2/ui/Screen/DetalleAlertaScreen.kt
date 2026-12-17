@@ -47,8 +47,6 @@ fun DetalleAlertaScreen(
         AppDatabase.getDatabase(context).usuarioDao()
     }
 
-    // La alerta contiene el nombre del cuartel, por ejemplo:
-    // "B-04 · El Maitén". Se obtiene el código para consultar sus sensores.
     val cuartelId = remember(alerta.cuartel) {
         alerta.cuartel.substringBefore("·").trim()
     }
