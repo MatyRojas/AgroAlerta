@@ -7,9 +7,6 @@ object RetrofitCliente {
 
     private const val BASE_URL = "http://10.0.2.2/agroalerta_api/"
 
-    //Red movil celu = 10.122.64.246
-    //Para que funcione el emulador = 10.0.2.2
-
     val instancia: AgroAlertaApi by lazy {
 
         Retrofit.Builder()
